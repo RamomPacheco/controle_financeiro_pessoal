@@ -47,6 +47,3 @@ streamlit run dashboard.py
 | `finance_core/` | Modelos, banco, serviços, ferramentas LangChain e agente |
 | `requirements.txt` | Dependências |
 
-## O que não sobe para o Git
-
-O `.gitignore` exclui `.venv`, `.env`, `data/` e ficheiros `*.db` (dados pessoais). Use sempre `.env.example` como referência.
