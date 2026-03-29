@@ -3,7 +3,8 @@ from __future__ import annotations
 from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
+import uuid
 from typing import Any, Optional, Sequence
 
 import pandas as pd
@@ -89,6 +90,26 @@ def list_categories(session: Session, kind: Optional[str] = None) -> Sequence[Ca
     return session.scalars(q).all()
 
 
+def create_category_if_missing(
+    session: Session, name: str, kind: str, color: Optional[str] = None
+) -> str:
+    nm = (name or "").strip()
+    if not nm:
+        return "Erro: nome da categoria vazio."
+    existing = session.scalar(select(Category).where(Category.name == nm))
+    if existing:
+        tipo = "receita" if existing.kind == TransactionKind.INCOME.value else "despesa"
+        return (
+            f"A categoria '{nm}' já existe (tipo: {tipo}). "
+            f"Use registrar_transacao com categoria_nome='{nm}'."
+        )
+    c = Category(name=nm, kind=kind, color=color or "#64748b")
+    session.add(c)
+    session.flush()
+    tipo = "receita" if kind == TransactionKind.INCOME.value else "despesa"
+    return f"OK: categoria '{nm}' criada ({tipo}). Agora pode registrar transações nela."
+
+
 def account_balance(session: Session, account: Account) -> Decimal:
     inc = session.scalar(
         select(func.coalesce(func.sum(Transaction.amount), 0)).where(
@@ -116,6 +137,23 @@ def _month_bounds(year: int, month: int) -> tuple[date, date]:
     start = date(year, month, 1)
     end = date(year, month, monthrange(year, month)[1])
     return start, end
+
+
+def add_calendar_months(d: date, months_ahead: int) -> date:
+    if months_ahead <= 0:
+        return d
+    m0 = d.month - 1 + months_ahead
+    y = d.year + m0 // 12
+    mo = m0 % 12 + 1
+    last = monthrange(y, mo)[1]
+    return date(y, mo, min(d.day, last))
+
+
+def split_total_into_installments(total: Decimal, n: int) -> list[Decimal]:
+    n = max(1, min(n, 60))
+    cents = int((total * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+    q, r = divmod(cents, n)
+    return [Decimal(q + (1 if i < r else 0)) / Decimal(100) for i in range(n)]
 
 
 @dataclass
@@ -146,6 +184,21 @@ def month_summary(session: Session, year: int, month: int) -> MonthSummary:
     inc_d = Decimal(str(income or 0))
     exp_d = Decimal(str(expense or 0))
     return MonthSummary(year=year, month=month, income=inc_d, expense=exp_d, balance_flow=inc_d - exp_d)
+
+
+def count_transactions_in_month(session: Session, year: int, month: int) -> int:
+    start, end = _month_bounds(year, month)
+    return int(
+        session.scalar(
+            select(func.count())
+            .select_from(Transaction)
+            .where(
+                Transaction.occurred_on >= start,
+                Transaction.occurred_on <= end,
+            )
+        )
+        or 0
+    )
 
 
 def expense_by_category_month(session: Session, year: int, month: int) -> list[dict[str, Any]]:
@@ -266,6 +319,10 @@ def add_transaction(
     kind: str,
     occurred_on: date,
     description: Optional[str] = None,
+    *,
+    installment_group_id: Optional[str] = None,
+    installment_n: Optional[int] = None,
+    installment_of: Optional[int] = None,
 ) -> Transaction:
     t = Transaction(
         account_id=account_id,
@@ -274,10 +331,49 @@ def add_transaction(
         kind=kind,
         occurred_on=occurred_on,
         description=description,
+        installment_group_id=installment_group_id,
+        installment_n=installment_n,
+        installment_of=installment_of,
     )
     session.add(t)
     session.flush()
     return t
+
+
+def add_installment_series(
+    session: Session,
+    account_id: int,
+    category_id: Optional[int],
+    total_amount: Decimal,
+    kind: str,
+    first_date: date,
+    num_installments: int,
+    description: Optional[str],
+) -> tuple[str, list[Transaction]]:
+    n = max(1, min(int(num_installments), 60))
+    group_id = str(uuid.uuid4())
+    amounts = split_total_into_installments(total_amount, n)
+    base_desc = (description or "").strip()
+    created: list[Transaction] = []
+    for i in range(n):
+        od = add_calendar_months(first_date, i)
+        suf = f"[Parcela {i + 1}/{n}]"
+        desc = f"{base_desc} {suf}".strip() if base_desc else suf
+        t = Transaction(
+            account_id=account_id,
+            category_id=category_id,
+            amount=amounts[i],
+            kind=kind,
+            occurred_on=od,
+            description=desc,
+            installment_group_id=group_id,
+            installment_n=i + 1,
+            installment_of=n,
+        )
+        session.add(t)
+        created.append(t)
+    session.flush()
+    return group_id, created
 
 
 def delete_transaction(session: Session, tx_id: int) -> bool:
@@ -286,6 +382,55 @@ def delete_transaction(session: Session, tx_id: int) -> bool:
         return False
     session.delete(t)
     return True
+
+
+def delete_installment_group(session: Session, group_id: str) -> int:
+    txs = session.scalars(select(Transaction).where(Transaction.installment_group_id == group_id)).all()
+    for t in txs:
+        session.delete(t)
+    return len(txs)
+
+
+def installment_activity_in_month(session: Session, year: int, month: int) -> list[dict[str, Any]]:
+    start, end = _month_bounds(year, month)
+    txs_month = session.scalars(
+        select(Transaction)
+        .options(selectinload(Transaction.account), selectinload(Transaction.category))
+        .where(
+            Transaction.occurred_on >= start,
+            Transaction.occurred_on <= end,
+            Transaction.installment_group_id.isnot(None),
+        )
+        .order_by(Transaction.installment_group_id, Transaction.installment_n)
+    ).all()
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for t in txs_month:
+        gid = t.installment_group_id
+        if not gid or gid in seen:
+            continue
+        seen.add(gid)
+        all_parts = session.scalars(
+            select(Transaction)
+            .where(Transaction.installment_group_id == gid)
+            .order_by(Transaction.installment_n)
+        ).all()
+        total_plan = sum(float(x.amount) for x in all_parts)
+        base_txt = (t.description or "").split("[Parcela")[0].strip()
+        out.append(
+            {
+                "grupo_id": gid,
+                "resumo": base_txt or (t.description or "Parcelamento"),
+                "parcela_este_mes": f"{t.installment_n}/{t.installment_of}",
+                "valor_este_mes": float(t.amount),
+                "total_geral": total_plan,
+                "n_parcelas": t.installment_of,
+                "conta": t.account.name,
+                "categoria": t.category.name if t.category else "",
+                "vencimento": t.occurred_on,
+            }
+        )
+    return out
 
 
 def upsert_budget(session: Session, category_id: int, year: int, month: int, amount_limit: Decimal) -> Budget:
@@ -340,10 +485,18 @@ def budgets_vs_actual(session: Session, year: int, month: int) -> list[dict[str,
 def dashboard_context_text(session: Session, year: int, month: int) -> str:
     s = month_summary(session, year, month)
     total = total_balance_all_accounts(session)
+    parc = installment_activity_in_month(session, year, month)
     lines = [
         f"Resumo {year}-{month:02d}: receitas R$ {s.income:.2f}, despesas R$ {s.expense:.2f}, resultado R$ {s.balance_flow:.2f}.",
         f"Saldo consolidado (todas as contas, saldo inicial + transações): R$ {total:.2f}.",
     ]
+    if parc:
+        lines.append(f"Neste mês com vencimento há {len(parc)} parcelamento(s) (compras divididas).")
+        for p in parc[:12]:
+            lines.append(
+                f"Parcelamento: {p['resumo'][:60]} — {p['parcela_este_mes']} "
+                f"R$ {p['valor_este_mes']:.2f} (total compra R$ {p['total_geral']:.2f})."
+            )
     for row in expense_by_category_month(session, year, month):
         lines.append(f"Despesa {row['categoria']}: R$ {row['total']:.2f}")
     for row in budgets_vs_actual(session, year, month):

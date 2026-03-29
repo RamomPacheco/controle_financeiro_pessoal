@@ -16,7 +16,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from finance_core.agent import run_agent, run_simple_context
-from finance_core.config import CURRENCY_SYMBOL, OLLAMA_BASE_URL, OLLAMA_MODEL
+from finance_core.config import CURRENCY_SYMBOL, FINANCE_DB_PATH, OLLAMA_BASE_URL, OLLAMA_MODEL
 from finance_core.database import get_session, init_db
 from finance_core.models import Account, Category, TransactionKind
 from finance_core import services as svc
@@ -69,6 +69,13 @@ with st.sidebar:
         index=today.month - 1,
     )
     st.divider()
+    with get_session() as _sc:
+        n_mes = svc.count_transactions_in_month(_sc, year, month)
+    st.metric("Lançamentos no mês selecionado", n_mes)
+    st.caption(f"O período do **Dashboard** e das abas segue o mês/ano acima. Confira se coincide com a data do lançamento.")
+    with st.expander("Ficheiro de dados (SQLite)"):
+        st.code(str(FINANCE_DB_PATH.resolve()), language="text")
+    st.divider()
     st.caption(f"Ollama: `{OLLAMA_MODEL}` @ {OLLAMA_BASE_URL}")
     st.caption("Defina `OLLAMA_MODEL` e `OLLAMA_BASE_URL` no arquivo `.env` se necessário.")
 
@@ -96,6 +103,7 @@ st.title("Controle financeiro pessoal")
 
 
 if page == "Dashboard":
+    st.caption(f"Visualização do período **{periodo_str}** (altere na barra lateral).")
     with get_session() as s:
         ms = svc.month_summary(s, year, month)
         total_bal = svc.total_balance_all_accounts(s)
@@ -105,6 +113,7 @@ if page == "Dashboard":
         hist = svc.last_n_months_summaries(s, 6)
         last_tx = svc.recent_transactions(s, 12)
         budget_rows = svc.budgets_vs_actual(s, year, month)
+        parc_this_month = svc.installment_activity_in_month(s, year, month)
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Saldo consolidado", fmt_money(total_bal))
@@ -192,6 +201,30 @@ if page == "Dashboard":
     else:
         st.caption("Nenhum orçamento cadastrado para este mês.")
 
+    st.subheader("Parcelamentos (vencimento neste mês)")
+    if parc_this_month:
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Parcela": p["parcela_este_mes"],
+                        "Vencimento": p["vencimento"],
+                        "Valor mês": p["valor_este_mes"],
+                        "Total compra": p["total_geral"],
+                        "Nº parc.": p["n_parcelas"],
+                        "Conta": p["conta"],
+                        "Categoria": p["categoria"],
+                        "Descrição": p["resumo"],
+                    }
+                    for p in parc_this_month
+                ]
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.caption("Nenhuma parcela com vencimento neste mês.")
+
     st.subheader("Últimas transações")
     if last_tx:
         rows = []
@@ -202,8 +235,11 @@ if page == "Dashboard":
                     "Conta": t.account.name,
                     "Categoria": t.category.name if t.category else "",
                     "Tipo": "Receita" if t.kind == TransactionKind.INCOME.value else "Despesa",
+                    "Parcela": f"{t.installment_n}/{t.installment_of}"
+                    if (t.installment_n and t.installment_of)
+                    else "",
                     "Valor": float(t.amount),
-                    "Descrição": t.description or "",
+                    "Descrição": (t.description or "").split("[Parcela")[0].strip() or (t.description or ""),
                 }
             )
         st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
@@ -232,40 +268,75 @@ elif page == "Transações":
                 cat = None
             else:
                 cat = c3.selectbox("Categoria", options=cats, format_func=lambda c: c.name)
-            v1, v2, v3 = st.columns(3)
-            amount = v1.number_input("Valor", min_value=0.01, value=10.0, step=0.01)
-            od = v2.date_input("Data", value=date.today())
-            desc = v3.text_input("Descrição", "")
+            v1, v2, v3, v4 = st.columns(4)
+            nparc = v1.number_input("Parcelas", min_value=1, max_value=60, value=1, step=1)
+            amount = v2.number_input(
+                "Valor (total se parcelado)" if nparc > 1 else "Valor",
+                min_value=0.01,
+                value=10.0,
+                step=0.01,
+            )
+            od = v3.date_input("1ª data / única", value=date.today())
+            desc = v4.text_input("Descrição", "")
             submitted = st.form_submit_button("Salvar")
             if submitted and cat is not None:
                 with get_session() as s2:
-                    svc.add_transaction(
-                        s2,
-                        account_id=acc.id,
-                        category_id=cat.id,
-                        amount=Decimal(str(amount)),
-                        kind=kind,
-                        occurred_on=od,
-                        description=desc or None,
-                    )
-                st.success("Transação registrada.")
+                    if nparc <= 1:
+                        svc.add_transaction(
+                            s2,
+                            account_id=acc.id,
+                            category_id=cat.id,
+                            amount=Decimal(str(amount)),
+                            kind=kind,
+                            occurred_on=od,
+                            description=desc or None,
+                        )
+                        st.success("Transação registrada.")
+                    else:
+                        svc.add_installment_series(
+                            s2,
+                            acc.id,
+                            cat.id,
+                            Decimal(str(amount)),
+                            kind,
+                            od,
+                            int(nparc),
+                            desc or None,
+                        )
+                        st.success(f"{int(nparc)} parcelas registradas (valor total R$ {amount:.2f}).")
                 st.rerun()
 
     st.subheader(f"Transações em {periodo_str}")
     if txs:
         for t in txs:
-            cols = st.columns([3, 1])
+            cols = st.columns([3, 1, 1])
             with cols[0]:
                 tipo = "Receita" if t.kind == TransactionKind.INCOME.value else "Despesa"
                 catn = t.category.name if t.category else "—"
+                par_badge = (
+                    f" **`[{t.installment_n}/{t.installment_of}]`**"
+                    if (t.installment_n and t.installment_of)
+                    else ""
+                )
+                desc_short = (t.description or "").split("[Parcela")[0].strip() or (t.description or "")
                 st.write(
-                    f"**{t.occurred_on}** · {t.account.name} · **{tipo}** · {catn} · **{fmt_money(t.amount)}** — {t.description or ''}"
+                    f"**{t.occurred_on}** · {t.account.name} · **{tipo}** · {catn}{par_badge} · **{fmt_money(t.amount)}** — {desc_short}"
                 )
             with cols[1]:
                 if st.button("Excluir", key=f"del_{t.id}_{period_key}"):
                     with get_session() as sd:
                         svc.delete_transaction(sd, t.id)
                     st.rerun()
+            with cols[2]:
+                if t.installment_group_id:
+                    if st.button(
+                        "Excluir todas",
+                        key=f"dall_{t.id}_{period_key}",
+                        help="Remove todas as parcelas deste parcelamento",
+                    ):
+                        with get_session() as sd:
+                            svc.delete_installment_group(sd, t.installment_group_id)
+                        st.rerun()
     else:
         st.info("Nenhuma transação neste mês.")
 
@@ -365,6 +436,11 @@ elif page == "Assistente (Ollama + LangChain)":
         ["Agente (ferramentas)", "Somente contexto (mais compatível)"],
         horizontal=True,
     )
+    if mode.startswith("Somente"):
+        st.warning(
+            "**Somente contexto** não grava no banco. Para **cadastrar transações** use **Agente (ferramentas)** "
+            "e confira na resposta a linha **«Confirmado no sistema»** ou **«OK: … registrada»**."
+        )
     if st.button("Limpar conversa"):
         st.session_state.chat_msgs = []
         st.rerun()

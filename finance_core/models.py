@@ -63,6 +63,9 @@ class Transaction(Base):
     occurred_on: Mapped[date] = mapped_column(Date, nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    installment_group_id: Mapped[Optional[str]] = mapped_column(String(36), index=True)
+    installment_n: Mapped[Optional[int]] = mapped_column()
+    installment_of: Mapped[Optional[int]] = mapped_column()
 
     account: Mapped["Account"] = relationship(back_populates="transactions")
     category: Mapped[Optional["Category"]] = relationship(back_populates="transactions")
