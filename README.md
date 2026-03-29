@@ -10,7 +10,7 @@ Aplicação em **Python** com **Streamlit** (dashboard), **SQLAlchemy** (SQLite)
 ## Instalação
 
 ```bash
-git clone <url-do-repositorio>
+git clone <URL_DO_REPOSITORIO_NO_GITHUB>
 cd controle_financeiro_pessoal
 python -m venv .venv
 ```
