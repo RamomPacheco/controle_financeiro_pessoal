@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .auth_views import LoginView, LogoutView, MeView, RefreshView
 from .views import (
     AccountViewSet,
     BudgetViewSet,
@@ -17,6 +18,10 @@ router.register("transactions", TransactionViewSet, basename="transaction")
 router.register("budgets", BudgetViewSet, basename="budget")
 
 urlpatterns = [
+    path("auth/login/", LoginView.as_view(), name="auth-login"),
+    path("auth/refresh/", RefreshView.as_view(), name="auth-refresh"),
+    path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
+    path("auth/me/", MeView.as_view(), name="auth-me"),
     path("dashboard/summary/", dashboard_summary, name="dashboard-summary"),
     path("dashboard/history/", dashboard_history, name="dashboard-history"),
 ] + router.urls

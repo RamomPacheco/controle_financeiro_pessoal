@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { MobileNav, NavSidebar } from "@/components/nav-sidebar";
 import { PeriodPicker } from "@/components/period-picker";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { UserMenu } from "@/components/user-menu";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -18,6 +19,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <PeriodPicker />
           </Suspense>
           <ThemeToggle />
+          <UserMenu />
         </header>
         <Suspense fallback={null}>
           <MobileNav />

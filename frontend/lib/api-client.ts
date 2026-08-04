@@ -18,19 +18,66 @@ class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
+// Access token vive só em memória (nunca localStorage) — setado pelo AuthProvider.
+let accessToken: string | null = null;
+
+export function setAccessToken(token: string | null): void {
+  accessToken = token;
+}
+
+function authHeaders(): Record<string, string> {
+  return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+}
+
+async function parseErrorBody(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch {
+    return res.statusText;
+  }
+}
+
+async function rawFetch(path: string, init?: RequestInit): Promise<Response> {
+  return fetch(`${API_URL}${path}`, {
     ...init,
+    credentials: "include",
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
-  if (!res.ok) {
-    let body: unknown = null;
-    try {
-      body = await res.json();
-    } catch {
-      body = await res.text();
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefresh(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = rawFetch("/auth/refresh/", { method: "POST" })
+      .then(async (res) => {
+        if (!res.ok) return false;
+        const data = (await res.json()) as { access: string };
+        setAccessToken(data.access);
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+async function request<T>(path: string, init?: RequestInit, _retried = false): Promise<T> {
+  const res = await rawFetch(path, { ...init, headers: { ...authHeaders(), ...init?.headers } });
+
+  if (res.status === 401 && !_retried) {
+    const refreshed = await tryRefresh();
+    if (refreshed) return request<T>(path, init, true);
+    setAccessToken(null);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("auth:unauthenticated"));
     }
-    throw new ApiError(res.status, body);
+  }
+
+  if (!res.ok) {
+    throw new ApiError(res.status, await parseErrorBody(res));
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -46,6 +93,34 @@ function qs(params: Record<string, string | number | undefined | null>): string 
 }
 
 export { ApiError };
+
+export const authApi = {
+  login: async (username: string, password: string) => {
+    const res = await rawFetch("/auth/login/", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+    if (!res.ok) {
+      const body = await parseErrorBody(res);
+      const message = typeof body === "object" && body && "detail" in body ? String((body as { detail: unknown }).detail) : "Erro ao entrar.";
+      throw new Error(message);
+    }
+    return res.json() as Promise<{ access: string }>;
+  },
+  refresh: async () => {
+    const res = await rawFetch("/auth/refresh/", { method: "POST" });
+    if (!res.ok) throw new Error("Sem sessão ativa.");
+    return res.json() as Promise<{ access: string }>;
+  },
+  logout: async () => {
+    await rawFetch("/auth/logout/", { method: "POST" });
+  },
+  me: async () => {
+    const res = await rawFetch("/auth/me/", { headers: authHeaders() });
+    if (!res.ok) throw new Error("Não autenticado.");
+    return res.json() as Promise<{ username: string }>;
+  },
+};
 
 export const api = {
   dashboard: {

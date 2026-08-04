@@ -8,3 +8,6 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
 ]
+
+# Cookie de refresh token não pode ser Secure em http:// local.
+REFRESH_COOKIE_SECURE = False
