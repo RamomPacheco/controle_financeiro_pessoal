@@ -12,7 +12,7 @@ export function PeriodPicker() {
     <div className="flex items-center gap-2">
       <Select value={String(month)} onValueChange={(v) => setPeriod(year, Number(v))}>
         <SelectTrigger className="w-[140px]" size="sm">
-          <SelectValue />
+          <SelectValue>{(v: string) => MONTHS_PT[Number(v) - 1]}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {MONTHS_PT.map((label, idx) => (
