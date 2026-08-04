@@ -57,6 +57,12 @@ Edite os dois:
 
 ### 1.4 Subir os containers
 
+Antes, confira espaço em disco — o build do backend + a imagem do Postgres somam uns 4GB, e o `docker compose up --build` falha com "no space left on device" no meio da extração das camadas se não houver isso livre:
+
+```bash
+df -h /
+```
+
 ```bash
 docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml logs -f backend
