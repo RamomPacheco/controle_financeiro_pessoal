@@ -64,3 +64,7 @@ uv run manage.py seed_demo_data
 cd backend
 uv run pytest
 ```
+
+## Deploy em produção
+
+Guia completo (front-end estático no HostGator + back-end Django em Docker na VPS Hostinger) em [DEPLOY.md](DEPLOY.md).

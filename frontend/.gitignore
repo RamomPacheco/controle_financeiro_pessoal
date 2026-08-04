@@ -32,6 +32,9 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# NEXT_PUBLIC_* não é secreto — fica embutido no JS do build estático de
+# qualquer forma. Commitado de propósito pra CI buildar sem segredo extra.
+!.env.production
 
 # vercel
 .vercel
