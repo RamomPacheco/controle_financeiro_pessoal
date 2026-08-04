@@ -54,6 +54,7 @@ Edite os dois:
   - `CORS_ALLOWED_ORIGINS=https://seudominio.com,https://www.seudominio.com`
   - `CSRF_TRUSTED_ORIGINS=https://seudominio.com,https://www.seudominio.com`
   - `DJANGO_SECURE_SSL_REDIRECT=false` **por enquanto** — só volte pra `true` depois que o HTTPS estiver funcionando (passo 1.6), senão o Nginx entra num loop de redirecionamento antes do certificado existir.
+  - `REFRESH_COOKIE_DOMAIN=.seudominio.com` — domínio pai compartilhado entre front e API, com ponto na frente, pro cookie httpOnly do login funcionar entre os dois subdomínios.
 
 ### 1.4 Subir os containers
 
