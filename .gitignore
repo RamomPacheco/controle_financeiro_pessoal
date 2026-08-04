@@ -1,40 +1,45 @@
-# Byte-compiled / cache
+# --- Backend (Python / Django) ---
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
-
-# Virtualenv
+backend/.venv/
 .venv/
 venv/
 ENV/
+backend/staticfiles/
+backend/media/
+*.log
 
 # Variáveis de ambiente (nunca commitar segredos)
 .env
 .env.local
 .env.*.local
+backend/.env
+frontend/.env.local
 
-# Banco e dados pessoais gerados localmente
-/data/
-*.db
-*.sqlite
-*.sqlite3
+# --- Frontend (Node / Next.js) ---
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.turbo/
+frontend/next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
 
-# Streamlit
-.streamlit/secrets.toml
-
-# Ferramentas / IDE
+# --- Ferramentas / IDE ---
 .idea/
 .vscode/
 *.swp
 .DS_Store
 Thumbs.db
 
-# Testes e cobertura
+# --- Testes e cobertura ---
 .pytest_cache/
 .coverage
 htmlcov/
-*.log
 
-# Jupyter
+# --- Jupyter ---
 .ipynb_checkpoints/

@@ -1,63 +1,66 @@
 # Controle financeiro pessoal
 
-Aplicação em **Python** com **Streamlit** (dashboard), **SQLAlchemy** (SQLite) e assistente com **LangChain** + **Ollama** local.
+Aplicação de controle financeiro pessoal com **Django** (API REST) no backend, **Next.js** (App Router, TypeScript, Tailwind CSS + shadcn/ui) no frontend, e **PostgreSQL** como banco de dados.
+
+> Este projeto migrou de um monólito Streamlit + SQLite. O código antigo continua acessível no histórico do git via `git show pre-django-migration:...` ou `git checkout pre-django-migration`.
 
 ## Requisitos
 
-- Python 3.10+
-- [Ollama](https://ollama.com/) instalado e em execução (ex.: `ollama pull llama3.2`)
-
-## Instalação
-
-```bash
-git clone <URL_DO_REPOSITORIO_NO_GITHUB>
-cd controle_financeiro_pessoal
-python -m venv .venv
-```
-
-**Windows (PowerShell):**
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-copy .env.example .env
-```
-
-**Linux/macOS:**
-
-```bash
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-```
-
-Ajuste `.env` conforme o modelo e a URL do Ollama. O arquivo `data/finance.db` é criado automaticamente na primeira execução.
-
-## Executar o dashboard
-
-```bash
-streamlit run dashboard.py
-```
-
-## Desenvolvimento e testes
-
-Setup rápido com [uv](https://docs.astral.sh/uv/):
-
-```bash
-uv venv .venv
-uv pip install -r requirements-dev.txt --python .venv/bin/python
-.venv/bin/pytest
-```
-
-`requirements-dev.txt` inclui `requirements.txt` + `pytest`. Os testes em `tests/` cobrem `finance_core/services.py` e `finance_core/tools_langchain.py` com um SQLite temporário isolado (não tocam em `data/finance.db`); `finance_core/agent.py` fica de fora por depender de um Ollama em execução.
+- Python 3.12+ com [uv](https://docs.astral.sh/uv/)
+- Node.js 20+
+- Docker (para o PostgreSQL local)
 
 ## Estrutura principal
 
 | Caminho | Descrição |
 |---------|-----------|
-| `dashboard.py` | Interface Streamlit |
-| `finance_core/` | Modelos, banco, serviços, ferramentas LangChain e agente |
-| `tests/` | Testes automatizados (pytest) |
-| `requirements.txt` | Dependências de produção |
-| `requirements-dev.txt` | Dependências de produção + testes |
+| `backend/` | Projeto Django (API REST com Django REST Framework) |
+| `frontend/` | Projeto Next.js (interface) |
+| `docker-compose.yml` | Sobe o PostgreSQL local |
+| `.env.example` | Variáveis de ambiente de backend e frontend |
 
+## Rodando localmente
+
+1. Suba o banco:
+
+   ```bash
+   docker compose up -d db
+   ```
+
+2. Backend:
+
+   ```bash
+   cd backend
+   cp ../.env.example .env   # ajuste DATABASE_URL/DJANGO_SECRET_KEY se necessário
+   uv sync
+   uv run manage.py migrate
+   uv run manage.py createsuperuser   # opcional, para acessar /admin/
+   uv run manage.py runserver
+   ```
+
+   API disponível em `http://localhost:8000/api/`, admin em `http://localhost:8000/admin/`.
+
+3. Frontend (em outro terminal):
+
+   ```bash
+   cd frontend
+   cp ../.env.example .env.local   # mantém só NEXT_PUBLIC_API_URL
+   npm install
+   npm run dev
+   ```
+
+   Interface disponível em `http://localhost:3000`.
+
+## Dados de exemplo
+
+```bash
+cd backend
+uv run manage.py seed_demo_data
+```
+
+## Testes
+
+```bash
+cd backend
+uv run pytest
+```
