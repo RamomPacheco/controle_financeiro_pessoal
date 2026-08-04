@@ -96,7 +96,7 @@ def create_category_if_missing(
     nm = (name or "").strip()
     if not nm:
         return "Erro: nome da categoria vazio."
-    existing = session.scalar(select(Category).where(Category.name == nm))
+    existing = session.scalar(select(Category).where(func.lower(Category.name) == nm.lower()))
     if existing:
         tipo = "receita" if existing.kind == TransactionKind.INCOME.value else "despesa"
         return (

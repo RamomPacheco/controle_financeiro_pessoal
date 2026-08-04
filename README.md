@@ -39,11 +39,25 @@ Ajuste `.env` conforme o modelo e a URL do Ollama. O arquivo `data/finance.db` �
 streamlit run dashboard.py
 ```
 
+## Desenvolvimento e testes
+
+Setup rápido com [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv venv .venv
+uv pip install -r requirements-dev.txt --python .venv/bin/python
+.venv/bin/pytest
+```
+
+`requirements-dev.txt` inclui `requirements.txt` + `pytest`. Os testes em `tests/` cobrem `finance_core/services.py` e `finance_core/tools_langchain.py` com um SQLite temporário isolado (não tocam em `data/finance.db`); `finance_core/agent.py` fica de fora por depender de um Ollama em execução.
+
 ## Estrutura principal
 
 | Caminho | Descrição |
 |---------|-----------|
 | `dashboard.py` | Interface Streamlit |
 | `finance_core/` | Modelos, banco, serviços, ferramentas LangChain e agente |
-| `requirements.txt` | Dependências |
+| `tests/` | Testes automatizados (pytest) |
+| `requirements.txt` | Dependências de produção |
+| `requirements-dev.txt` | Dependências de produção + testes |
 
