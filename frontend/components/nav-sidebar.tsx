@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, ArrowLeftRight, Wallet, Tags, PiggyBank, Wallet2 } from "lucide-react";
+import { LayoutDashboard, ArrowLeftRight, Wallet, Tags, PiggyBank, Wallet2, Target, ClipboardCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
@@ -12,6 +12,8 @@ const NAV_ITEMS = [
   { href: "/accounts", label: "Contas", icon: Wallet },
   { href: "/categories", label: "Categorias", icon: Tags },
   { href: "/budgets", label: "Orçamentos", icon: PiggyBank },
+  { href: "/goals", label: "Metas", icon: Target },
+  { href: "/purchase-analysis", label: "Solicitar Compra", icon: ClipboardCheck },
 ];
 
 export function MobileNav() {
