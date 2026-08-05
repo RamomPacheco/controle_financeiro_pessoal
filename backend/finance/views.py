@@ -3,12 +3,16 @@ from rest_framework.decorators import action, api_view
 from rest_framework.response import Response
 
 from . import services
-from .models import Account, Budget, Category, Transaction
+from .models import Account, BehaviorProfile, Budget, Category, Goal, PurchaseRequest, Transaction
 from .serializers import (
     AccountSerializer,
+    BehaviorProfileSerializer,
     BudgetSerializer,
     CategorySerializer,
+    GoalSerializer,
     InstallmentSeriesCreateSerializer,
+    PurchaseRequestCreateSerializer,
+    PurchaseRequestSerializer,
     TransactionSerializer,
 )
 
@@ -98,6 +102,32 @@ class BudgetViewSet(viewsets.ModelViewSet):
         if month:
             qs = qs.filter(month=month)
         return qs
+
+
+class GoalViewSet(viewsets.ModelViewSet):
+    queryset = Goal.objects.all()
+    serializer_class = GoalSerializer
+
+
+class PurchaseRequestViewSet(viewsets.ModelViewSet):
+    queryset = PurchaseRequest.objects.select_related("category", "goal").all()
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_serializer_class(self):
+        if self.action == "create":
+            return PurchaseRequestCreateSerializer
+        return PurchaseRequestSerializer
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        instance = serializer.save()
+        return Response(PurchaseRequestSerializer(instance).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET"])
+def behavior_profile(request):
+    return Response(BehaviorProfileSerializer(BehaviorProfile.current()).data)
 
 
 @api_view(["GET"])

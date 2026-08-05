@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
-from .models import Account, Budget, Category, Transaction
+from . import analysis
+from .models import Account, BehaviorProfile, Budget, Category, Goal, PurchaseRequest, Transaction
 
 
 class AccountSerializer(serializers.ModelSerializer):
@@ -98,3 +99,92 @@ class BudgetSerializer(serializers.ModelSerializer):
             defaults={"amount_limit": validated_data["amount_limit"]},
         )
         return obj
+
+
+class GoalSerializer(serializers.ModelSerializer):
+    pct_complete = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Goal
+        fields = [
+            "id",
+            "name",
+            "target_amount",
+            "current_amount",
+            "target_date",
+            "monthly_contribution",
+            "pct_complete",
+            "created_at",
+        ]
+
+    def get_pct_complete(self, obj: Goal) -> float:
+        if obj.target_amount <= 0:
+            return 0.0
+        return min(float(obj.current_amount / obj.target_amount * 100), 100.0)
+
+
+class PurchaseRequestSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
+    goal_name = serializers.CharField(source="goal.name", read_only=True, default=None)
+
+    class Meta:
+        model = PurchaseRequest
+        fields = [
+            "id",
+            "description",
+            "amount",
+            "category",
+            "category_name",
+            "justification",
+            "justification_category",
+            "goal",
+            "goal_name",
+            "verdict",
+            "impact_text",
+            "profile_reading",
+            "action_recommendation",
+            "created_at",
+        ]
+        read_only_fields = [
+            "justification_category",
+            "goal",
+            "verdict",
+            "impact_text",
+            "profile_reading",
+            "action_recommendation",
+        ]
+
+
+class PurchaseRequestCreateSerializer(serializers.Serializer):
+    description = serializers.CharField(max_length=200)
+    amount = serializers.DecimalField(max_digits=14, decimal_places=2)
+    category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all(), required=False, allow_null=True)
+    justification = serializers.CharField(required=False, allow_blank=True)
+    goal = serializers.PrimaryKeyRelatedField(queryset=Goal.objects.all(), required=False, allow_null=True)
+
+    def create(self, validated_data) -> PurchaseRequest:
+        result = analysis.analyze_purchase(
+            description=validated_data["description"],
+            amount=validated_data["amount"],
+            category=validated_data.get("category"),
+            justification=validated_data.get("justification", ""),
+            goal=validated_data.get("goal"),
+        )
+        return PurchaseRequest.objects.create(
+            description=validated_data["description"],
+            amount=validated_data["amount"],
+            category=validated_data.get("category"),
+            justification=validated_data.get("justification", ""),
+            justification_category=result["justification_category"],
+            goal=result["goal"],
+            verdict=result["verdict"],
+            impact_text=result["impact_text"],
+            profile_reading=result["profile_reading"],
+            action_recommendation=result["action_recommendation"],
+        )
+
+
+class BehaviorProfileSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BehaviorProfile
+        fields = ["profile_type", "summary", "updated_at"]

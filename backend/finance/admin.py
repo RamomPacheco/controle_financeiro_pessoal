@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Account, Budget, Category, Transaction
+from .models import Account, BehaviorProfile, Budget, Category, Goal, PurchaseRequest, Transaction
 
 
 @admin.register(Account)
@@ -37,3 +37,22 @@ class TransactionAdmin(admin.ModelAdmin):
 class BudgetAdmin(admin.ModelAdmin):
     list_display = ("category", "year", "month", "amount_limit")
     list_filter = ("year", "month")
+
+
+@admin.register(Goal)
+class GoalAdmin(admin.ModelAdmin):
+    list_display = ("name", "target_amount", "current_amount", "target_date", "monthly_contribution")
+    search_fields = ("name",)
+
+
+@admin.register(PurchaseRequest)
+class PurchaseRequestAdmin(admin.ModelAdmin):
+    list_display = ("description", "amount", "justification_category", "verdict", "goal", "created_at")
+    list_filter = ("justification_category", "verdict")
+    search_fields = ("description", "justification")
+    date_hierarchy = "created_at"
+
+
+@admin.register(BehaviorProfile)
+class BehaviorProfileAdmin(admin.ModelAdmin):
+    list_display = ("profile_type", "updated_at")

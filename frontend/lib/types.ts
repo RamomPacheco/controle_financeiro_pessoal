@@ -97,3 +97,41 @@ export interface MonthHistoryPoint {
   despesas: number;
   resultado: number;
 }
+
+export interface Goal {
+  id: number;
+  name: string;
+  target_amount: string;
+  current_amount: string;
+  target_date: string | null;
+  monthly_contribution: string | null;
+  pct_complete: number;
+  created_at: string;
+}
+
+export type JustificationCategory = "necessidade_estrita" | "desejo" | "impulso" | "investimento";
+export type PurchaseVerdict = "alinhada" | "atencao" | "risco";
+export type ProfileType = "planejador" | "impulsivo" | "poupador_extremo" | "foco_curto_prazo";
+
+export interface PurchaseRequest {
+  id: number;
+  description: string;
+  amount: string;
+  category: number | null;
+  category_name: string | null;
+  justification: string | null;
+  justification_category: JustificationCategory;
+  goal: number | null;
+  goal_name: string | null;
+  verdict: PurchaseVerdict;
+  impact_text: string;
+  profile_reading: string;
+  action_recommendation: string;
+  created_at: string;
+}
+
+export interface BehaviorProfile {
+  profile_type: ProfileType;
+  summary: string;
+  updated_at: string;
+}

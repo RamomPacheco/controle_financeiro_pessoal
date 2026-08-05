@@ -1,9 +1,12 @@
 import type {
   Account,
+  BehaviorProfile,
   Budget,
   Category,
   DashboardSummary,
+  Goal,
   MonthHistoryPoint,
+  PurchaseRequest,
   Transaction,
 } from "./types";
 
@@ -179,5 +182,42 @@ export const api = {
     list: (params: { year?: number; month?: number }) => request<Budget[]>(`/budgets/${qs(params)}`),
     upsert: (data: { category: number; year: number; month: number; amount_limit: string }) =>
       request<Budget>("/budgets/", { method: "POST", body: JSON.stringify(data) }),
+  },
+
+  goals: {
+    list: () => request<Goal[]>("/goals/"),
+    create: (data: {
+      name: string;
+      target_amount: string;
+      current_amount?: string;
+      target_date?: string | null;
+      monthly_contribution?: string | null;
+    }) => request<Goal>("/goals/", { method: "POST", body: JSON.stringify(data) }),
+    update: (
+      id: number,
+      data: Partial<{
+        name: string;
+        target_amount: string;
+        current_amount: string;
+        target_date: string | null;
+        monthly_contribution: string | null;
+      }>,
+    ) => request<Goal>(`/goals/${id}/`, { method: "PATCH", body: JSON.stringify(data) }),
+    delete: (id: number) => request<void>(`/goals/${id}/`, { method: "DELETE" }),
+  },
+
+  purchaseRequests: {
+    list: () => request<PurchaseRequest[]>("/purchase-requests/"),
+    create: (data: {
+      description: string;
+      amount: string;
+      category?: number | null;
+      justification?: string;
+      goal?: number | null;
+    }) => request<PurchaseRequest>("/purchase-requests/", { method: "POST", body: JSON.stringify(data) }),
+  },
+
+  behaviorProfile: {
+    get: () => request<BehaviorProfile>("/behavior-profile/"),
   },
 };

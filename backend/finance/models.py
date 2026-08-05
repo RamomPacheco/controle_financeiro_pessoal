@@ -80,3 +80,76 @@ class Budget(models.Model):
 
     def __str__(self) -> str:
         return f"{self.category_id} {self.year}-{self.month:02d}"
+
+
+class Goal(models.Model):
+    name = models.CharField(max_length=120)
+    target_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    current_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    target_date = models.DateField(null=True, blank=True)
+    monthly_contribution = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["target_date", "name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class JustificationCategory(models.TextChoices):
+    NECESSIDADE_ESTRITA = "necessidade_estrita", "Necessidade Estrita"
+    DESEJO = "desejo", "Desejo"
+    IMPULSO = "impulso", "Impulso"
+    INVESTIMENTO = "investimento", "Investimento"
+
+
+class PurchaseVerdict(models.TextChoices):
+    ALINHADA = "alinhada", "Compra Alinhada"
+    ATENCAO = "atencao", "Requer Atenção"
+    RISCO = "risco", "Risco aos Objetivos"
+
+
+class ProfileType(models.TextChoices):
+    PLANEJADOR = "planejador", "Planejador"
+    IMPULSIVO = "impulsivo", "Impulsivo"
+    POUPADOR_EXTREMO = "poupador_extremo", "Poupador Extremo"
+    FOCO_CURTO_PRAZO = "foco_curto_prazo", "Focado no Curto Prazo"
+
+
+class PurchaseRequest(models.Model):
+    description = models.CharField(max_length=200)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    category = models.ForeignKey(
+        Category, on_delete=models.SET_NULL, related_name="purchase_requests", null=True, blank=True
+    )
+    justification = models.TextField(blank=True)
+    justification_category = models.CharField(max_length=32, choices=JustificationCategory.choices)
+    goal = models.ForeignKey(
+        Goal, on_delete=models.SET_NULL, related_name="purchase_requests", null=True, blank=True
+    )
+    verdict = models.CharField(max_length=16, choices=PurchaseVerdict.choices)
+    impact_text = models.TextField()
+    profile_reading = models.TextField()
+    action_recommendation = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"{self.description} · {self.amount}"
+
+
+class BehaviorProfile(models.Model):
+    profile_type = models.CharField(max_length=32, choices=ProfileType.choices, default=ProfileType.PLANEJADOR)
+    summary = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return self.get_profile_type_display()
+
+    @classmethod
+    def current(cls) -> "BehaviorProfile":
+        obj, _created = cls.objects.get_or_create(pk=1)
+        return obj
