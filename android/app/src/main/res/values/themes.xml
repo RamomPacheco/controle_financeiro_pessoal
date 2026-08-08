@@ -1,0 +1,4 @@
+<resources>
+    <!-- Tema base mínimo: o Compose (ui/theme/Theme.kt) cuida da paleta e tipografia de verdade. -->
+    <style name="Theme.Finov" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
