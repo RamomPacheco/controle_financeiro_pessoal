@@ -2,6 +2,7 @@
 
 import { Suspense } from "react";
 
+import { BudgetAlertsBanner } from "@/components/dashboard/budget-alerts-banner";
 import { BudgetChart } from "@/components/dashboard/budget-chart";
 import { DailyNetChart } from "@/components/dashboard/daily-net-chart";
 import { ExpensePieChart } from "@/components/dashboard/expense-pie-chart";
@@ -41,6 +42,8 @@ function DashboardContent() {
 
   return (
     <div className="flex flex-col gap-6">
+      <BudgetAlertsBanner data={summary.alertas} />
+
       <KpiCards kpis={summary.kpis} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

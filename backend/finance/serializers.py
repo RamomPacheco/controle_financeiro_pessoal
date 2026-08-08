@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Account, Budget, Category, Transaction
+from .models import Account, Budget, Category, Goal, Subscription, SubscriptionMember, Transaction
 
 
 class AccountSerializer(serializers.ModelSerializer):
@@ -77,6 +77,61 @@ class InstallmentSeriesCreateSerializer(serializers.Serializer):
         return attrs
 
 
+class SubscriptionMemberSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SubscriptionMember
+        fields = ["id", "name"]
+
+
+class SubscriptionSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
+    members = SubscriptionMemberSerializer(many=True, required=False)
+
+    class Meta:
+        model = Subscription
+        fields = [
+            "id",
+            "name",
+            "plan",
+            "amount",
+            "due_day",
+            "category",
+            "category_name",
+            "reason",
+            "is_active",
+            "members",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_due_day(self, value: int) -> int:
+        if value < 1 or value > 31:
+            raise serializers.ValidationError("Dia de cobrança deve ser entre 1 e 31.")
+        return value
+
+    def create(self, validated_data):
+        members_data = validated_data.pop("members", [])
+        subscription = Subscription.objects.create(**validated_data)
+        self._sync_members(subscription, members_data)
+        return subscription
+
+    def update(self, instance, validated_data):
+        members_data = validated_data.pop("members", None)
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        if members_data is not None:
+            self._sync_members(instance, members_data)
+        return instance
+
+    @staticmethod
+    def _sync_members(subscription, members_data):
+        subscription.members.all().delete()
+        SubscriptionMember.objects.bulk_create(
+            [SubscriptionMember(subscription=subscription, name=m["name"]) for m in members_data if m.get("name", "").strip()]
+        )
+
+
 class BudgetSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="category.name", read_only=True)
 
@@ -98,3 +153,28 @@ class BudgetSerializer(serializers.ModelSerializer):
             defaults={"amount_limit": validated_data["amount_limit"]},
         )
         return obj
+
+
+class GoalSerializer(serializers.ModelSerializer):
+    progresso_pct = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Goal
+        fields = [
+            "id",
+            "name",
+            "target_amount",
+            "current_amount",
+            "target_date",
+            "priority",
+            "is_active",
+            "notes",
+            "created_at",
+            "progresso_pct",
+        ]
+
+    def get_progresso_pct(self, obj: Goal) -> float:
+        target = float(obj.target_amount)
+        if target <= 0:
+            return 0.0
+        return min(float(obj.current_amount) / target * 100, 100.0)

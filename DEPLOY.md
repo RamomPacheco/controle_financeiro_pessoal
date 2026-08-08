@@ -210,6 +210,37 @@ Depois disso, todo `git push` pra `main` já dispara o deploy correspondente aut
 
 ---
 
+## Parte 5 — Bot do Telegram (opcional)
+
+Permite consultar saldo, lançar transações e gerenciar assinaturas mensais
+direto pelo chat, via webhook oficial do Telegram (sem serviço extra, roda
+dentro do próprio backend Django).
+
+1. Fale com **@BotFather** no Telegram, `/newbot`, escolha um nome — ele te dá
+   um **token**.
+2. Fale com **@userinfobot** (ou similar) pra descobrir o seu **chat_id**
+   numérico.
+3. Gere um segredo aleatório pro webhook:
+   ```bash
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+4. Preencha no `backend/.env` da VPS:
+   ```
+   TELEGRAM_BOT_TOKEN=<token do BotFather>
+   TELEGRAM_WEBHOOK_SECRET=<segredo gerado>
+   TELEGRAM_ALLOWED_CHAT_ID=<seu chat_id>
+   ```
+5. Suba o backend com as novas envs (`docker compose -f docker-compose.prod.yml up -d --build backend`) e registre o webhook:
+   ```bash
+   docker compose -f docker-compose.prod.yml exec backend python manage.py telegram_set_webhook https://api.seudominio.com
+   ```
+6. Mande `/ajuda` pro bot no Telegram — ele deve responder com a lista de comandos.
+
+O webhook exige HTTPS, então não dá pra testar em `localhost` sem um túnel
+(ex.: `ngrok http 8000`) apontando o `telegram_set_webhook` pra URL do túnel.
+
+---
+
 ## Manutenção
 
 - **Atualizar o backend manualmente** (sem CI): `ssh` na VPS, `cd` no projeto, `git pull`, `docker compose -f docker-compose.prod.yml up -d --build backend`.

@@ -33,6 +33,26 @@ export interface Transaction {
   installment_of: number | null;
 }
 
+export interface SubscriptionMember {
+  id: number;
+  name: string;
+}
+
+export interface Subscription {
+  id: number;
+  name: string;
+  plan: string;
+  amount: string;
+  due_day: number;
+  category: number | null;
+  category_name: string | null;
+  reason: string;
+  is_active: boolean;
+  members: SubscriptionMember[];
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Budget {
   id: number;
   category: number;
@@ -62,6 +82,26 @@ export interface BudgetVsActual {
   pct: number;
 }
 
+export interface BudgetAlert extends BudgetVsActual {
+  nivel: "aviso" | "estourado";
+  meta_nome: string | null;
+  meta_restante: number | null;
+  mensagem: string;
+}
+
+export interface Goal {
+  id: number;
+  name: string;
+  target_amount: string;
+  current_amount: string;
+  target_date: string | null;
+  priority: number;
+  is_active: boolean;
+  notes: string;
+  created_at: string;
+  progresso_pct: number;
+}
+
 export interface InstallmentActivity {
   grupo_id: string;
   resumo: string;
@@ -87,6 +127,7 @@ export interface DashboardSummary {
   receitas_por_categoria: CategoryTotal[];
   serie_diaria: DailyNetPoint[];
   orcamento_vs_realizado: BudgetVsActual[];
+  alertas: BudgetAlert[];
   parcelamentos_no_mes: InstallmentActivity[];
   ultimas_transacoes: Transaction[];
 }

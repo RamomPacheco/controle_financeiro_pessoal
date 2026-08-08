@@ -1,16 +1,46 @@
+from django.conf import settings
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view
 from rest_framework.response import Response
 
 from . import services
-from .models import Account, Budget, Category, Transaction
+from .models import Account, Budget, Category, Goal, Subscription, Transaction, TransactionKind
 from .serializers import (
     AccountSerializer,
     BudgetSerializer,
     CategorySerializer,
+    GoalSerializer,
     InstallmentSeriesCreateSerializer,
+    SubscriptionSerializer,
     TransactionSerializer,
 )
+
+
+def _notify_if_threshold_crossed(transaction, *, exclude_saved: bool = False) -> None:
+    if transaction.kind != TransactionKind.EXPENSE or transaction.category_id is None:
+        return
+    year, month = transaction.occurred_on.year, transaction.occurred_on.month
+    crossed = services.budget_threshold_crossed(
+        transaction.category_id,
+        year,
+        month,
+        transaction.amount,
+        exclude_transaction_id=transaction.id if exclude_saved else None,
+    )
+    if crossed is None:
+        return
+    chat_id = settings.TELEGRAM_ALLOWED_CHAT_ID
+    if not chat_id:
+        return
+    alert = next(
+        (a for a in services.budget_alerts(year, month) if a["categoria"] == transaction.category.name),
+        None,
+    )
+    if alert is None:
+        return
+    from . import telegram_bot
+
+    telegram_bot.send_message(chat_id, alert["mensagem"])
 
 
 class AccountViewSet(viewsets.ModelViewSet):
@@ -51,6 +81,10 @@ class TransactionViewSet(viewsets.ModelViewSet):
             qs = qs.filter(account_id=account_id)
         return qs
 
+    def perform_create(self, serializer):
+        transaction = serializer.save()
+        _notify_if_threshold_crossed(transaction, exclude_saved=True)
+
     @action(detail=False, methods=["get"])
     def recent(self, request):
         limit = min(max(int(request.query_params.get("limit", 15)), 1), 50)
@@ -71,6 +105,9 @@ class TransactionViewSet(viewsets.ModelViewSet):
             num_installments=data["num_installments"],
             description=data.get("description"),
         )
+        first_installment = next((t for t in created if t.occurred_on == data["first_date"]), None)
+        if first_installment is not None:
+            _notify_if_threshold_crossed(first_installment, exclude_saved=True)
         return Response(
             {
                 "installment_group_id": group_id,
@@ -85,6 +122,18 @@ class TransactionViewSet(viewsets.ModelViewSet):
         return Response({"removed": removed})
 
 
+class SubscriptionViewSet(viewsets.ModelViewSet):
+    queryset = Subscription.objects.select_related("category").prefetch_related("members").all()
+    serializer_class = SubscriptionSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        active = self.request.query_params.get("active")
+        if active is not None:
+            qs = qs.filter(is_active=active.lower() in ("1", "true", "t", "yes"))
+        return qs
+
+
 class BudgetViewSet(viewsets.ModelViewSet):
     queryset = Budget.objects.select_related("category").all()
     serializer_class = BudgetSerializer
@@ -97,6 +146,18 @@ class BudgetViewSet(viewsets.ModelViewSet):
             qs = qs.filter(year=year)
         if month:
             qs = qs.filter(month=month)
+        return qs
+
+
+class GoalViewSet(viewsets.ModelViewSet):
+    queryset = Goal.objects.all()
+    serializer_class = GoalSerializer
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        active = self.request.query_params.get("active")
+        if active is not None:
+            qs = qs.filter(is_active=active.lower() in ("1", "true", "t", "yes"))
         return qs
 
 
@@ -120,6 +181,7 @@ def dashboard_summary(request):
             "receitas_por_categoria": services.income_by_category_month(year, month),
             "serie_diaria": services.daily_net_series(year, month),
             "orcamento_vs_realizado": services.budgets_vs_actual(year, month),
+            "alertas": services.budget_alerts(year, month),
             "parcelamentos_no_mes": services.installment_activity_in_month(year, month),
             "ultimas_transacoes": TransactionSerializer(services.recent_transactions(12), many=True).data,
         }

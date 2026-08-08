@@ -9,7 +9,9 @@ from typing import Any, Optional
 
 from django.db.models import Sum
 
-from .models import Account, Budget, Transaction, TransactionKind
+from .models import Account, Budget, Goal, Transaction, TransactionKind
+
+ALERT_THRESHOLDS = (80, 100)
 
 
 def month_bounds(year: int, month: int) -> tuple[date, date]:
@@ -240,3 +242,76 @@ def budgets_vs_actual(year: int, month: int) -> list[dict[str, Any]]:
             }
         )
     return sorted(rows, key=lambda x: x["pct"], reverse=True)
+
+
+def top_priority_goal() -> Optional[Goal]:
+    return Goal.objects.filter(is_active=True).first()
+
+
+def _goal_alert_suffix(goal: Optional[Goal]) -> str:
+    if goal is None:
+        return ""
+    restante = Decimal(goal.target_amount) - Decimal(goal.current_amount)
+    return f" Nesse ritmo, pode comprometer sua meta '{goal.name}' (faltam R$ {restante:.2f})."
+
+
+def budget_alerts(year: int, month: int) -> list[dict[str, Any]]:
+    goal = top_priority_goal()
+    rows = []
+    for row in budgets_vs_actual(year, month):
+        pct = row["pct"]
+        if pct < ALERT_THRESHOLDS[0]:
+            continue
+        nivel = "estourado" if pct >= 100 else "aviso"
+        mensagem = f"Você já usou {pct:.0f}% do orçamento de {row['categoria']}." + _goal_alert_suffix(goal)
+        rows.append(
+            {
+                **row,
+                "nivel": nivel,
+                "meta_nome": goal.name if goal else None,
+                "meta_restante": float(Decimal(goal.target_amount) - Decimal(goal.current_amount)) if goal else None,
+                "mensagem": mensagem,
+            }
+        )
+    return rows
+
+
+def budget_threshold_crossed(
+    category_id: Optional[int],
+    year: int,
+    month: int,
+    added_amount: Decimal,
+    exclude_transaction_id: Optional[int] = None,
+) -> Optional[int]:
+    """Retorna o limiar (80/100) cruzado por `added_amount`, ou None se nenhum foi cruzado.
+
+    `exclude_transaction_id` permite checar uma transação que já foi salva no banco
+    (ex: parcelamentos, criados em lote por add_installment_series) sem contá-la duas vezes.
+    """
+    if category_id is None:
+        return None
+    try:
+        budget = Budget.objects.get(category_id=category_id, year=year, month=month)
+    except Budget.DoesNotExist:
+        return None
+    limit = Decimal(budget.amount_limit)
+    if limit <= 0:
+        return None
+    start, end = month_bounds(year, month)
+    qs = Transaction.objects.filter(
+        category_id=category_id,
+        kind=TransactionKind.EXPENSE,
+        occurred_on__gte=start,
+        occurred_on__lte=end,
+    )
+    if exclude_transaction_id is not None:
+        qs = qs.exclude(pk=exclude_transaction_id)
+    spent_before = qs.aggregate(total=Sum("amount"))["total"] or Decimal(0)
+    spent_after = Decimal(spent_before) + Decimal(added_amount)
+    pct_before = float(spent_before) / float(limit) * 100
+    pct_after = float(spent_after) / float(limit) * 100
+    crossed = None
+    for threshold in ALERT_THRESHOLDS:
+        if pct_before < threshold <= pct_after:
+            crossed = threshold
+    return crossed

@@ -3,7 +3,9 @@ import type {
   Budget,
   Category,
   DashboardSummary,
+  Goal,
   MonthHistoryPoint,
+  Subscription,
   Transaction,
 } from "./types";
 
@@ -180,4 +182,44 @@ export const api = {
     upsert: (data: { category: number; year: number; month: number; amount_limit: string }) =>
       request<Budget>("/budgets/", { method: "POST", body: JSON.stringify(data) }),
   },
+
+  subscriptions: {
+    list: (active?: boolean) =>
+      request<Subscription[]>(`/subscriptions/${qs({ active: active === undefined ? undefined : String(active) })}`),
+    create: (data: SubscriptionPayload) =>
+      request<Subscription>("/subscriptions/", { method: "POST", body: JSON.stringify(data) }),
+    update: (id: number, data: SubscriptionPayload) =>
+      request<Subscription>(`/subscriptions/${id}/`, { method: "PUT", body: JSON.stringify(data) }),
+    delete: (id: number) => request<void>(`/subscriptions/${id}/`, { method: "DELETE" }),
+  },
+
+  goals: {
+    list: (active?: boolean) =>
+      request<Goal[]>(`/goals/${qs({ active: active === undefined ? undefined : String(active) })}`),
+    create: (data: GoalPayload) => request<Goal>("/goals/", { method: "POST", body: JSON.stringify(data) }),
+    update: (id: number, data: GoalPayload) =>
+      request<Goal>(`/goals/${id}/`, { method: "PUT", body: JSON.stringify(data) }),
+    delete: (id: number) => request<void>(`/goals/${id}/`, { method: "DELETE" }),
+  },
 };
+
+export interface SubscriptionPayload {
+  name: string;
+  plan?: string;
+  amount: string;
+  due_day: number;
+  category?: number | null;
+  reason?: string;
+  is_active: boolean;
+  members: { name: string }[];
+}
+
+export interface GoalPayload {
+  name: string;
+  target_amount: string;
+  current_amount: string;
+  target_date?: string | null;
+  priority: number;
+  is_active: boolean;
+  notes?: string;
+}

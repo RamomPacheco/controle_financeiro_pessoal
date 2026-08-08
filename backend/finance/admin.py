@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Account, Budget, Category, Transaction
+from .models import Account, Budget, Category, Goal, Subscription, SubscriptionMember, Transaction
 
 
 @admin.register(Account)
@@ -33,7 +33,27 @@ class TransactionAdmin(admin.ModelAdmin):
     date_hierarchy = "occurred_on"
 
 
+class SubscriptionMemberInline(admin.TabularInline):
+    model = SubscriptionMember
+    extra = 1
+
+
+@admin.register(Subscription)
+class SubscriptionAdmin(admin.ModelAdmin):
+    list_display = ("name", "plan", "amount", "due_day", "category", "is_active")
+    list_filter = ("is_active", "category")
+    search_fields = ("name", "plan", "reason")
+    inlines = [SubscriptionMemberInline]
+
+
 @admin.register(Budget)
 class BudgetAdmin(admin.ModelAdmin):
     list_display = ("category", "year", "month", "amount_limit")
     list_filter = ("year", "month")
+
+
+@admin.register(Goal)
+class GoalAdmin(admin.ModelAdmin):
+    list_display = ("name", "target_amount", "current_amount", "target_date", "priority", "is_active")
+    list_filter = ("is_active",)
+    search_fields = ("name", "notes")

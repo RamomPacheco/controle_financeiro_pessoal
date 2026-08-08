@@ -124,6 +124,12 @@ REFRESH_COOKIE_SECURE = True
 
 CORS_ALLOW_CREDENTIALS = True
 
+# Bot do Telegram (webhook oficial, sem SDK) — só responde ao chat_id
+# autorizado, e o webhook só aceita requests com o secret correto.
+TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="")
+TELEGRAM_WEBHOOK_SECRET = env("TELEGRAM_WEBHOOK_SECRET", default="")
+TELEGRAM_ALLOWED_CHAT_ID = env("TELEGRAM_ALLOWED_CHAT_ID", default="")
+
 # django-axes: bloqueia login após N tentativas erradas (força bruta),
 # combinando usuário + IP.
 AXES_FAILURE_LIMIT = 5

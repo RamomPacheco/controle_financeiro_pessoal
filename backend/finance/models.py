@@ -67,6 +67,40 @@ class Transaction(models.Model):
         return f"{self.occurred_on} · {self.account_id} · {self.amount}"
 
 
+class Subscription(models.Model):
+    name = models.CharField(max_length=120)
+    plan = models.CharField(max_length=120, blank=True)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    due_day = models.PositiveSmallIntegerField()
+    category = models.ForeignKey(
+        Category, on_delete=models.SET_NULL, related_name="subscriptions", null=True, blank=True
+    )
+    reason = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(due_day__gte=1) & models.Q(due_day__lte=31),
+                name="subscription_due_day_range",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class SubscriptionMember(models.Model):
+    subscription = models.ForeignKey(Subscription, on_delete=models.CASCADE, related_name="members")
+    name = models.CharField(max_length=120)
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Budget(models.Model):
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="budgets")
     year = models.PositiveSmallIntegerField()
@@ -80,3 +114,20 @@ class Budget(models.Model):
 
     def __str__(self) -> str:
         return f"{self.category_id} {self.year}-{self.month:02d}"
+
+
+class Goal(models.Model):
+    name = models.CharField(max_length=120)
+    target_amount = models.DecimalField(max_digits=14, decimal_places=2)
+    current_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    target_date = models.DateField(null=True, blank=True)
+    priority = models.PositiveSmallIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-priority", "target_date"]
+
+    def __str__(self) -> str:
+        return self.name
